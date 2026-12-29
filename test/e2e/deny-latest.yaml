@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-deny-latest
+  namespace: default
+  labels:
+    app: demo
+    env: dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demo
+  template:
+    metadata:
+      labels:
+        app: demo
+        env: dev
+    spec:
+      containers:
+        - name: web
+          image: nginx:latest
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80

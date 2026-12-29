@@ -1,0 +1,17 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "k8s-admission-guard.fullname" . }}-tls
+  labels:
+    {{- include "k8s-admission-guard.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "k8s-admission-guard.fullname" . }}-tls
+  duration: {{ .Values.certificate.duration }}
+  renewBefore: {{ .Values.certificate.renewBefore }}
+  dnsNames:
+    - {{ include "k8s-admission-guard.fullname" . }}.{{ .Release.Namespace }}.svc
+    - {{ include "k8s-admission-guard.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local
+  issuerRef:
+    name: {{ include "k8s-admission-guard.fullname" . }}-selfsigned
+    kind: Issuer
+    group: cert-manager.io

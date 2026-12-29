@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: demo-exempt
+  namespace: default
+  annotations:
+    k8s-admission-guard.io/exempt: "true"
+spec:
+  containers:
+    - name: debug
+      image: busybox:latest
+      command: ["sleep", "3600"]

@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  go:
+    name: Go test and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Go unit + admission e2e assertions
+        run: go test -race -coverprofile=coverage.out ./...
+      - run: go vet ./...
+      - run: go build ./cmd/server
+
+  helm:
+    name: Helm lint and template
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint charts/k8s-admission-guard
+      - run: helm template k8s-admission-guard charts/k8s-admission-guard >/dev/null
+
+  e2e:
+    name: Kind end-to-end
+    runs-on: ubuntu-latest
+    needs: [go, helm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: guard-e2e
+
+      - name: Install cert-manager
+        run: |
+          helm repo add jetstack https://charts.jetstack.io --force-update
+          helm upgrade --install cert-manager jetstack/cert-manager \
+            --namespace cert-manager --create-namespace \
+            --set crds.enabled=true --wait --timeout=180s
+          kubectl -n cert-manager rollout status deploy/cert-manager-webhook --timeout=180s
+
+      - name: Build and load image into kind
+        run: |
+          docker build -t k8s-admission-guard:e2e .
+          kind load docker-image k8s-admission-guard:e2e --name guard-e2e
+
+      - name: Install guard via Helm
+        run: |
+          IMAGE_REPO=k8s-admission-guard IMAGE_TAG=e2e \
+            NAMESPACE=guard-system INSTALL_CERT_MANAGER=false ./deploy/install.sh
+
+      - name: Run e2e assertions
+        run: NAMESPACE=guard-system ./deploy/kind/e2e.sh
+
+      - name: Dump diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n guard-system logs deploy/k8s-admission-guard --tail=100 || true
+          kubectl -n guard-system get certificate,pods -o wide || true
+          kubectl get mutatingwebhookconfiguration,validatingwebhookconfiguration -o yaml || true

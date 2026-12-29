@@ -1,0 +1,16 @@
+apiVersion: v2
+name: k8s-admission-guard
+description: Production-grade Kubernetes admission webhook that injects security defaults and enforces workload policies
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Wh-hub-n/k8s-admission-guard
+sources:
+  - https://github.com/Wh-hub-n/k8s-admission-guard
+keywords:
+  - kubernetes
+  - admission-webhook
+  - security
+  - policy
+maintainers:
+  - name: ops-demo
