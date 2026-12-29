@@ -149,13 +149,37 @@ func TestE2EAdmissionFlow(t *testing.T) {
 			{"deny-resource-limit", "exceeds max"},
 		}
 		for _, c := range cases {
-			_, _, vr := admit(t, srv, client, c.name)
+			patched, _, vr := admit(t, srv, client, c.name)
 			msg := ""
 			if vr.Result != nil {
 				msg = vr.Result.Message
 			}
 			if vr.Allowed || !strings.Contains(msg, c.expect) {
 				t.Errorf("%s: expected denial containing %q, got allowed=%t msg=%q", c.name, c.expect, vr.Allowed, msg)
+			}
+			// 特权容器不能被注入与 privileged 冲突的 securityContext，
+			// 否则 Kubernetes 内置校验会抢先报错，策略拒绝原因无法传回客户端。
+			if c.name == "deny-privileged" {
+				var obj struct {
+					Spec struct {
+						Template struct {
+							Spec struct {
+								Containers []struct {
+									SecurityContext map[string]interface{} `json:"securityContext"`
+								} `json:"containers"`
+							} `json:"spec"`
+						} `json:"template"`
+					} `json:"spec"`
+				}
+				if err := json.Unmarshal(patched, &obj); err != nil {
+					t.Fatal(err)
+				}
+				sc := obj.Spec.Template.Spec.Containers[0].SecurityContext
+				for _, key := range []string{"allowPrivilegeEscalation", "runAsNonRoot"} {
+					if _, ok := sc[key]; ok {
+						t.Errorf("privileged container must not be injected with %q: %v", key, sc)
+					}
+				}
 			}
 		}
 	})

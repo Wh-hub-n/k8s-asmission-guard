@@ -118,7 +118,11 @@ func Mutate(req *AdmissionRequest, cfg Config) ([]PatchOp, error) {
 			ops = append(ops, PatchOp{Op: "add", Path: c.path + "/imagePullPolicy", Value: cfg.DefaultImagePullPolicy})
 		}
 
-		if cfg.InjectSecurityContext {
+		// 特权容器跳过安全上下文注入：注入 allowPrivilegeEscalation: false / runAsNonRoot: true
+		// 会与 privileged: true 冲突，先被 Kubernetes 内置校验拒绝（cannot set ...），
+		// 使 Validating Webhook 无法返回明确的策略拒绝原因。交由 Validate 明确拦截。
+		privileged := ctr.SecurityContext != nil && ctr.SecurityContext.Privileged != nil && *ctr.SecurityContext.Privileged
+		if cfg.InjectSecurityContext && !privileged {
 			defaults := map[string]interface{}{
 				"runAsNonRoot":             trueVal,
 				"readOnlyRootFilesystem":   trueVal,

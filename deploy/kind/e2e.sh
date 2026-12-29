@@ -57,26 +57,45 @@ assert "imagePullPolicy" not in c, "exempt pod 不应被注入 imagePullPolicy"
 print("PASS: exempt pod 未被改写")
 '
 
-echo "==> 4/4 验证 Prometheus 指标"
-kubectl -n "$NAMESPACE" port-forward "svc/$RELEASE" 9090:9090 >/dev/null 2>&1 &
-PF_PID=$!
-trap 'kill $PF_PID 2>/dev/null || true' EXIT
-
+echo "==> 4/4 验证 Prometheus 指标（聚合所有副本）"
+# 指标是进程内计数器，多副本下请求会被 Service 分散，需逐 Pod 采集后求和。
+PODS="$(kubectl -n "$NAMESPACE" get pods -l "app.kubernetes.io/instance=$RELEASE" -o jsonpath='{.items[*].metadata.name}')"
+if [ -z "$PODS" ]; then
+  echo "FAIL: 未找到 $RELEASE 的 guard Pod" >&2
+  exit 1
+fi
 METRICS_FILE="$(mktemp)"
-for _ in $(seq 1 15); do
-  if curl -sf http://127.0.0.1:9090/metrics >"$METRICS_FILE"; then
-    break
+PORT=19090
+PF_PID=""
+trap 'kill "$PF_PID" 2>/dev/null || true' EXIT
+for pod in $PODS; do
+  kubectl -n "$NAMESPACE" port-forward "pod/$pod" "$PORT:9090" >/dev/null 2>&1 &
+  PF_PID=$!
+  ok=0
+  for _ in $(seq 1 15); do
+    if curl -sf "http://127.0.0.1:$PORT/metrics" >>"$METRICS_FILE"; then
+      ok=1
+      break
+    fi
+    sleep 1
+  done
+  kill "$PF_PID" 2>/dev/null || true
+  wait "$PF_PID" 2>/dev/null || true
+  PF_PID=""
+  if [ "$ok" -ne 1 ]; then
+    echo "FAIL: 无法获取 $pod 的 /metrics" >&2
+    exit 1
   fi
-  sleep 1
+  PORT=$((PORT + 1))
 done
 "$PYTHON" -c '
 import re, sys
 text = open(sys.argv[1]).read()
-denied = re.search(r"^guard_admission_denied_total (\d+)", text, re.M)
-allowed = re.search(r"^guard_admission_allowed_total (\d+)", text, re.M)
-assert denied and int(denied.group(1)) >= 4, "denied 指标计数不足 4: " + text
-assert allowed and int(allowed.group(1)) >= 2, "allowed 指标计数不足 2: " + text
-print(f"PASS: metrics denied={denied.group(1)} allowed={allowed.group(1)}")
+denied = sum(int(x) for x in re.findall(r"^guard_admission_denied_total (\d+)", text, re.M))
+allowed = sum(int(x) for x in re.findall(r"^guard_admission_allowed_total (\d+)", text, re.M))
+assert denied >= 4, "denied 指标计数不足 4: " + text
+assert allowed >= 2, "allowed 指标计数不足 2: " + text
+print(f"PASS: metrics denied={denied} allowed={allowed}")
 ' "$METRICS_FILE"
 rm -f "$METRICS_FILE"
 

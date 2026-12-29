@@ -59,6 +59,26 @@ func TestMutateInjectsDefaults(t *testing.T) {
 	}
 }
 
+// 特权容器若被注入 allowPrivilegeEscalation: false / runAsNonRoot: true，
+// 会先触发 Kubernetes 内置校验报错，导致 Validating Webhook 无法返回策略拒绝原因。
+func TestMutateSkipsSecurityContextForPrivilegedContainer(t *testing.T) {
+	obj := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"demo"},"spec":{"template":{"spec":{"containers":[{
+		"name":"web","image":"nginx:1.25.3","securityContext":{"privileged":true}
+	}]}}}}`
+	ops, err := Mutate(request("Deployment", obj), DefaultConfig())
+	if err != nil {
+		t.Fatalf("Mutate: %v", err)
+	}
+	for _, op := range ops {
+		if strings.HasPrefix(op.Path, "/spec/template/spec/containers/0/securityContext") {
+			t.Errorf("privileged container should not receive securityContext patch, got %s", op.Path)
+		}
+	}
+	if err := Validate(request("Deployment", obj), DefaultConfig()); err == nil || !strings.Contains(err.Error(), "privileged mode is forbidden") {
+		t.Fatalf("Validate should reject privileged container with explicit reason, got %v", err)
+	}
+}
+
 func TestMutateRespectsExplicitValues(t *testing.T) {
 	obj := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"demo"},"spec":{"template":{"spec":{"containers":[{
 		"name":"web","image":"nginx:1.25.3","imagePullPolicy":"Always",
