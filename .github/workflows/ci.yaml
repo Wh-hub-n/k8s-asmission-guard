@@ -57,10 +57,10 @@ jobs:
       - name: Install guard via Helm
         run: |
           IMAGE_REPO=k8s-admission-guard IMAGE_TAG=e2e \
-            NAMESPACE=guard-system INSTALL_CERT_MANAGER=false ./deploy/install.sh
+            NAMESPACE=guard-system INSTALL_CERT_MANAGER=false bash deploy/install.sh
 
       - name: Run e2e assertions
-        run: NAMESPACE=guard-system ./deploy/kind/e2e.sh
+        run: NAMESPACE=guard-system bash deploy/kind/e2e.sh
 
       - name: Dump diagnostics on failure
         if: failure()

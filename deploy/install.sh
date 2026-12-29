@@ -27,7 +27,7 @@ usage() {
   DRY_RUN                true | false (默认 false，仅渲染不安装)
 
 示例:
-  IMAGE_REPO=ghcr.io/myuser/k8s-admission-guard IMAGE_TAG=0.1.0 ./deploy/install.sh
+  IMAGE_REPO=ghcr.io/Wh-hub-n/k8s-admission-guard IMAGE_TAG=0.1.0 ./deploy/install.sh
   FAILURE_POLICY=Ignore DRY_RUN=true ./deploy/install.sh
 EOF
 }
