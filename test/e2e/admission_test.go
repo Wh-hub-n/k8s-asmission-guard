@@ -41,7 +41,7 @@ type admissionReply struct {
 	Allowed   bool   `json:"allowed"`
 	Result    *struct {
 		Message string `json:"message"`
-	} `json:"result,omitempty"`
+	} `json:"status,omitempty"`
 	PatchType string `json:"patchType,omitempty"`
 	Patch     []byte `json:"patch,omitempty"`
 }

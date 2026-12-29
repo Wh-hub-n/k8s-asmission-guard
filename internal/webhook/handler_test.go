@@ -75,6 +75,41 @@ func TestValidateEndpointRejectsLatestImage(t *testing.T) {
 	}
 }
 
+// TestDenialWireFormatMatchesKubernetes 校验拒绝详情使用 k8s.io/api/admission/v1
+// 规定的 "status" JSON 字段（Go 字段名为 Result）。API Server 只识别 "status"，
+// 若误写成 "result" 会导致 "denied the request without explanation"。
+func TestDenialWireFormatMatchesKubernetes(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := NewHandler(policy.DefaultConfig(), NewMetrics(), logger)
+	body := `{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{
+		"uid":"u-wire","kind":{"kind":"Pod"},"operation":"CREATE","namespace":"default","name":"demo",
+		"object":{"apiVersion":"v1","kind":"Pod","spec":{"containers":[{"name":"web","image":"nginx:latest"}]}}
+	}}`
+	rec := httptest.NewRecorder()
+	h.Validate(rec, httptest.NewRequest(http.MethodPost, "/validate", strings.NewReader(body)))
+	var wire struct {
+		Response struct {
+			Allowed bool `json:"allowed"`
+			Status  *struct {
+				Message string `json:"message"`
+				Code    int32  `json:"code"`
+			} `json:"status"`
+		} `json:"response"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &wire); err != nil {
+		t.Fatalf("decode wire response: %v", err)
+	}
+	if wire.Response.Allowed {
+		t.Fatal("expected denial")
+	}
+	if wire.Response.Status == nil || !strings.Contains(wire.Response.Status.Message, "non-latest tag") {
+		t.Fatalf("k8s admission response missing status.message: %s", rec.Body.String())
+	}
+	if wire.Response.Status.Code != 403 {
+		t.Fatalf("expected status.code=403, got %d", wire.Response.Status.Code)
+	}
+}
+
 func TestMetricsExposeDeniedCount(t *testing.T) {
 	m := NewMetrics()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

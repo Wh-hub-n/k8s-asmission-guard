@@ -99,7 +99,7 @@ type GroupVersionResource struct {
 type AdmissionResponse struct {
 	UID       string  `json:"uid"`
 	Allowed   bool    `json:"allowed"`
-	Result    *Status `json:"result,omitempty"`
+	Result    *Status `json:"status,omitempty"`
 	PatchType string  `json:"patchType,omitempty"`
 	Patch     []byte  `json:"patch,omitempty"`
 }
