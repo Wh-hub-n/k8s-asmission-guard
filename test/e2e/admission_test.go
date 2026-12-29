@@ -238,10 +238,21 @@ func TestE2EAdmissionFlow(t *testing.T) {
 			t.Fatal(err)
 		}
 		c := obj.Spec.Containers[0]
-		for _, key := range []string{"securityContext", "resources", "imagePullPolicy"} {
-			if _, ok := c[key]; ok {
-				t.Errorf("exempt pod should not have %q injected", key)
+		// 与 deploy/kind/e2e.sh 口径一致：只断言没有 guard 注入的字段，
+		// kube-apiserver 的 defaulting 可能补上 resources: {} 与 imagePullPolicy。
+		if _, ok := c["securityContext"]; ok {
+			t.Errorf("exempt pod should not have securityContext injected")
+		}
+		if res, ok := c["resources"].(map[string]interface{}); ok {
+			if _, hasReq := res["requests"]; hasReq {
+				t.Errorf("exempt pod should not have resources.requests injected")
 			}
+			if _, hasLim := res["limits"]; hasLim {
+				t.Errorf("exempt pod should not have resources.limits injected")
+			}
+		}
+		if c["imagePullPolicy"] == "IfNotPresent" {
+			t.Errorf("exempt pod should not have guard default imagePullPolicy injected")
 		}
 	})
 

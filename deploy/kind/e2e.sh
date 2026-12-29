@@ -47,14 +47,17 @@ assert c["imagePullPolicy"] == "IfNotPresent", c["imagePullPolicy"]
 print("PASS: compliant deployment 注入了安全上下文、资源配额与拉取策略")
 '
 
-echo "==> 3/4 验证豁免注解生效（未被改写）"
+echo "==> 3/4 验证豁免注解生效（未被 guard 改写）"
+# kube-apiserver 的 defaulting 会自动补上 resources: {} 与 imagePullPolicy: Always（busybox:latest），
+# 因此断言"没有 guard 注入的字段"，而不是"这些字段完全不存在"。
 kubectl -n default get pod demo-exempt -o json | "$PYTHON" -c '
 import json, sys
 c = json.load(sys.stdin)["spec"]["containers"][0]
 assert "securityContext" not in c, "exempt pod 不应被注入 securityContext"
-assert "resources" not in c, "exempt pod 不应被注入 resources"
-assert "imagePullPolicy" not in c, "exempt pod 不应被注入 imagePullPolicy"
-print("PASS: exempt pod 未被改写")
+res = c.get("resources") or {}
+assert not res.get("requests") and not res.get("limits"), "exempt pod 不应被注入 resources: " + str(res)
+assert c.get("imagePullPolicy") != "IfNotPresent", "exempt pod 不应被注入 guard 默认 imagePullPolicy: " + str(c)
+print("PASS: exempt pod 未被 guard 改写")
 '
 
 echo "==> 4/4 验证 Prometheus 指标（聚合所有副本）"
